@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { loginUser, registerUser, saveProfileAvatar } from '../API';
+import { loginUser, verifyAdminLoginOtp, resendAdminLoginOtp, registerUser, saveProfileAvatar } from '../API';
 
 const AuthContext = createContext(null);
 
@@ -51,7 +51,16 @@ export const AuthProvider = ({ children }) => {
     try {
       const data = await loginUser(identifier, password);
 
-      const user = data.user;  
+      const user = data.user;
+
+      if (data.requiresOtp) {
+        return {
+          success: true,
+          requiresOtp: true,
+          challengeId: data.challengeId,
+          emailHint: data.emailHint,
+        };
+      }
 
       if (selectedRole !== user.role) {
   return {
@@ -79,6 +88,7 @@ export const AuthProvider = ({ children }) => {
         address: user.address || '',
         avatar,
         role: user.role,
+        is_owner: user.is_owner === true,
       };
 
       sessionStorage.setItem('holland_token', data.token);
@@ -107,6 +117,70 @@ export const AuthProvider = ({ children }) => {
       return {
         success: false,
         message: error.message || 'Invalid email or password',
+      };
+    }
+  };
+
+
+  // =========================
+  // VERIFY ADMIN EMAIL OTP
+  // =========================
+
+  const verifyAdminOtp = async (challengeId, otp) => {
+    try {
+      const data = await verifyAdminLoginOtp(challengeId, otp);
+      const user = data.user;
+      const savedUser = JSON.parse(localStorage.getItem('holland_user') || 'null');
+      const cachedAvatar =
+        savedUser?.id === user.id && savedUser?.email === user.email
+          ? savedUser.avatar
+          : null;
+
+      const updatedUser = {
+        id: user.id,
+        fullName: user.full_name,
+        username: '@' + user.email.split('@')[0],
+        email: user.email,
+        phone: user.phone || '',
+        address: user.address || '',
+        avatar: user.avatar || cachedAvatar ||
+          'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=300&auto=format&fit=crop&q=80',
+        role: user.role,
+        is_owner: user.is_owner === true,
+      };
+
+      sessionStorage.setItem('holland_token', data.token);
+      setCurrentUser(updatedUser);
+      setCurrentRole(user.role);
+      setIsAuthenticated(true);
+
+      return { success: true, user: updatedUser };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.message || 'OTP verification failed',
+      };
+    }
+  };
+
+
+  // =========================
+  // RESEND ADMIN EMAIL OTP
+  // =========================
+
+  const resendAdminOtp = async (challengeId) => {
+    try {
+      const data = await resendAdminLoginOtp(challengeId);
+      return {
+        success: true,
+        challengeId: data.challengeId,
+        emailHint: data.emailHint,
+        message: data.message,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.message || 'Imeshindikana kutuma OTP mpya.',
       };
     }
   };
@@ -228,6 +302,8 @@ export const AuthProvider = ({ children }) => {
         currentRole,
         isAuthenticated,
         login,
+        verifyAdminOtp,
+        resendAdminOtp,
         register,
         logout,
         updateProfile,

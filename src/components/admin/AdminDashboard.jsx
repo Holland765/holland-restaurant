@@ -16,20 +16,43 @@ import {
   CheckCircle,
   Clock,
   Eye,
+  TrendingUp,
+  CalendarDays,
+  ArrowUpRight,
+  CircleDollarSign,
+  Activity,
+  LayoutDashboard,
+  ClipboardList,
+  Utensils,
+  Bike,
+  ShieldCheck,
+  LogOut,
 } from 'lucide-react';
 
 import { RestaurantLogo } from "../common/RestaurantLogo";
 import { useRestaurant } from "../../context/RestaurantContext";
+import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 import {
   createDeliveryStaff,
   deleteDeliveryStaff,
   deleteCustomer,
   getCustomers,
+  getAdmins,
+  createAdmin,
+  suspendAdmin,
+  activateAdmin,
+  deleteAdmin,
 } from "../../API";
 import { isStrongPassword } from "../../utils/passwordValidation";
 
 const AdminDashboard = () => {
+  const { language } = useLanguage();
+  const isSw = language === "sw";
+  const tx = (sw, en) => isSw ? sw : en;
+  const { currentUser, logout } = useAuth();
+  const isOwner = currentUser?.is_owner === true;
 
   const {
     menuItems,
@@ -77,6 +100,18 @@ const AdminDashboard = () => {
 
   const [customers, setCustomers] = useState([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
+
+  // OWNER ADMIN MANAGEMENT
+  const [admins, setAdmins] = useState([]);
+  const [isLoadingAdmins, setIsLoadingAdmins] = useState(false);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [adminForm, setAdminForm] = useState({
+    full_name: '',
+    email: '',
+    phone: '',
+    address: '',
+    password: '',
+  });
 
 
   // ===============================
@@ -253,6 +288,102 @@ const AdminDashboard = () => {
   };
 
   // ===============================
+
+// ===============================
+// OWNER ADMIN MANAGEMENT
+// ===============================
+
+const handleLoadAdmins = async () => {
+  if (!isOwner) return;
+
+  setIsLoadingAdmins(true);
+
+  try {
+    const data = await getAdmins();
+    setAdmins(Array.isArray(data) ? data : []);
+  } catch (error) {
+    showToast(error.message || 'Imeshindikana kupata Admin list', 'error');
+  } finally {
+    setIsLoadingAdmins(false);
+  }
+};
+
+const handleAddAdmin = async (e) => {
+  e.preventDefault();
+
+  if (!isOwner) return;
+
+  try {
+    if (!adminForm.full_name.trim() || !adminForm.email.trim() || !adminForm.password) {
+      showToast('Jina, email na password vinahitajika', 'error');
+      return;
+    }
+
+    if (!isStrongPassword(adminForm.password)) {
+      showToast('Password haijakidhi masharti ya usalama', 'error');
+      return;
+    }
+
+    await createAdmin({
+      ...adminForm,
+      full_name: adminForm.full_name.trim(),
+      email: adminForm.email.trim().toLowerCase(),
+    });
+
+    await handleLoadAdmins();
+
+    setAdminForm({
+      full_name: '',
+      email: '',
+      phone: '',
+      address: '',
+      password: '',
+    });
+
+    setIsAdminModalOpen(false);
+    showToast('Admin account imetengenezwa successfully!', 'success');
+  } catch (error) {
+    showToast(error.message || 'Imeshindikana kutengeneza Admin', 'error');
+  }
+};
+
+
+const handleSuspendAdmin = async (id) => {
+  if (!window.confirm("Una uhakika unataka kumsimamisha Admin huyu?")) return;
+
+  try {
+    await suspendAdmin(id);
+    await handleLoadAdmins();
+    showToast("Admin amesimamishwa kikamilifu.", "success");
+  } catch (error) {
+    showToast(error.message || "Imeshindikana kusimamisha Admin.", "error");
+  }
+};
+
+const handleActivateAdmin = async (id) => {
+  if (!window.confirm("Unataka kumruhusu tena Admin huyu?")) return;
+
+  try {
+    await activateAdmin(id);
+    await handleLoadAdmins();
+    showToast("Admin ameruhusiwa tena.", "success");
+  } catch (error) {
+    showToast(error.message || "Imeshindikana ku-activate Admin.", "error");
+  }
+};
+
+const handleDeleteAdmin = async (id) => {
+  if (!window.confirm("Una uhakika unataka kumfuta Admin huyu? Hatua hii haiwezi kutenduliwa.")) return;
+
+  try {
+    await deleteAdmin(id);
+    await handleLoadAdmins();
+    showToast("Admin ameondolewa kikamilifu.", "success");
+  } catch (error) {
+    showToast(error.message || "Imeshindikana kufuta Admin.", "error");
+  }
+};
+
 // DELETE DELIVERY STAFF
 // ===============================
 
@@ -684,11 +815,153 @@ const handleDeleteCustomer = async (customer) => {
 
 
   // ===============================
+  // SALES AND ORDER ANALYTICS
+  // ===============================
+
+  const now = new Date();
+
+  const startOfToday = new Date(
+    now.getFullYear(), now.getMonth(), now.getDate()
+  );
+
+  const startOfWeek = new Date(startOfToday);
+  const dayOfWeek = (startOfWeek.getDay() + 6) % 7;
+  startOfWeek.setDate(startOfWeek.getDate() - dayOfWeek);
+
+  const startOfMonth = new Date(
+    now.getFullYear(), now.getMonth(), 1
+  );
+
+  const paidOrders = orders.filter(
+    (order) => order.paymentStatus === 'Paid'
+  );
+
+  const getSales = (startDate) =>
+    paidOrders.reduce((total, order) => {
+      const orderDate = new Date(order.createdAt);
+
+      return orderDate >= startDate && orderDate <= now
+        ? total + Number(order.total || 0)
+        : total;
+    }, 0);
+
+  const todaySales = getSales(startOfToday);
+  const weeklySales = getSales(startOfWeek);
+  const monthlySales = getSales(startOfMonth);
+
+  const orderStatusCounts = [
+    { label: 'Pending', count: orders.filter(o => o.status === 'Pending').length },
+    { label: 'Preparing', count: orders.filter(o => o.status === 'Preparing').length },
+    { label: 'Out for Delivery', count: orders.filter(o => o.status === 'Out for Delivery').length },
+    { label: 'Delivered', count: orders.filter(o => o.status === 'Delivered').length },
+    { label: 'Received', count: orders.filter(o => o.status === 'Received').length },
+    { label: 'Cancelled', count: orders.filter(o => o.status === 'Cancelled').length },
+  ];
+
+  const formatSales = (amount) =>
+    `TZS ${Number(amount).toLocaleString('en-US')}`;
+
+  // ===============================
   // RENDER
   // ===============================
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-6">
+    <div className="flex min-h-screen bg-[#0B1020] text-gray-100">
+
+
+      {/* HOLLAND RESTAURANT SIDEBAR */}
+      <aside className="sticky top-0 flex h-screen w-20 shrink-0 flex-col border-r border-slate-800 bg-[#10172A] px-2 py-5 lg:w-64 lg:px-4">
+        <div className="mb-8 flex flex-col items-center gap-3 border-b border-slate-800 pb-6 lg:flex-row lg:px-2">
+          <RestaurantLogo className="h-11 w-11 shrink-0 rounded-xl" />
+          <div className="hidden min-w-0 lg:block">
+            <h2 className="truncate text-sm font-bold text-white">Holland Restaurant</h2>
+            <p className="text-xs text-slate-400">{tx('Mfumo wa Usimamizi', 'Management System')}</p>
+          </div>
+        </div>
+
+        <p className="mb-3 hidden px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 lg:block">
+          Main Menu
+        </p>
+
+        <nav className="flex flex-1 flex-col gap-2">
+          {[
+            { id: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+            { id: 'orders', label: 'Orders', Icon: ClipboardList },
+            { id: 'menu', label: 'Menu Management', Icon: Utensils },
+            { id: 'delivery', label: 'Delivery Staff', Icon: Bike },
+          ].map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              title={label}
+              className={`flex items-center justify-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors lg:justify-start ${
+                activeTab === id
+                  ? 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white shadow-lg shadow-purple-950/30'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <Icon size={20} />
+              <span className="hidden lg:inline">{label}</span>
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={handleLoadCustomers}
+            title="Customers"
+            className={`flex items-center justify-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors lg:justify-start ${
+              activeTab === 'customers'
+                ? 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Users size={20} />
+            <span className="hidden lg:inline">{tx('Wateja', 'Customers')}</span>
+          </button>
+
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('admins');
+                handleLoadAdmins();
+              }}
+              title="Admin Management"
+              className={`flex items-center justify-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors lg:justify-start ${
+                activeTab === 'admins'
+                  ? 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <ShieldCheck size={20} />
+              <span className="hidden lg:inline">{tx('Usimamizi wa Wasimamizi', 'Admin Management')}</span>
+            </button>
+          )}
+        </nav>
+
+        <div className="border-t border-slate-800 pt-4">
+          <div className="mb-4 hidden rounded-xl bg-[#1A2440] p-3 lg:block">
+            <p className="truncate text-sm font-semibold text-white">
+              {currentUser?.full_name || currentUser?.name || 'Administrator'}
+            </p>
+            <p className="mt-1 text-xs text-purple-300">
+              {isOwner ? 'Owner Admin' : 'Administrator'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={logout}
+            className="flex w-full items-center justify-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-orange-400 transition-colors hover:bg-orange-500/10 lg:justify-start"
+          >
+            <LogOut size={20} />
+            <span className="hidden lg:inline">{tx("Toka", "Sign Out")}</span>
+          </button>
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 p-4 md:p-6">
 
       {/* TOAST */}
 
@@ -712,11 +985,11 @@ const handleDeleteCustomer = async (customer) => {
         <div className="flex items-center gap-3">
           <RestaurantLogo className="w-14 h-14 border border-amber-200 shadow-sm" />
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">
+            <h1 className="text-2xl font-bold text-white">
               Admin Dashboard
             </h1>
 
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-slate-400">
               Holland Restaurant Management
             </p>
           </div>
@@ -741,7 +1014,7 @@ const handleDeleteCustomer = async (customer) => {
                   e.target.value
                 )
               }
-              className="rounded-lg border border-gray-300 bg-white py-2 pl-10 pr-4 outline-none focus:border-gray-900"
+              className="rounded-lg border border-slate-700 bg-[#151D33] py-2 pl-10 pr-4 text-white outline-none placeholder:text-slate-500 focus:border-purple-500"
             />
 
           </div>
@@ -753,7 +1026,7 @@ const handleDeleteCustomer = async (customer) => {
 
       {/* TABS */}
 
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="hidden">
 
         <button
           onClick={() =>
@@ -764,8 +1037,8 @@ const handleDeleteCustomer = async (customer) => {
           className={`rounded-lg px-4 py-2 ${
             activeTab ===
             'dashboard'
-              ? 'bg-gray-900 text-white'
-              : 'bg-white text-gray-700'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-900/30'
+              : 'border border-slate-700 bg-[#151D33] text-slate-300 hover:bg-[#202B46]'
           }`}
         >
           Dashboard
@@ -778,8 +1051,8 @@ const handleDeleteCustomer = async (customer) => {
           }
           className={`rounded-lg px-4 py-2 ${
             activeTab === 'orders'
-              ? 'bg-gray-900 text-white'
-              : 'bg-white text-gray-700'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-900/30'
+              : 'border border-slate-700 bg-[#151D33] text-slate-300 hover:bg-[#202B46]'
           }`}
         >
           Orders
@@ -792,8 +1065,8 @@ const handleDeleteCustomer = async (customer) => {
           }
           className={`rounded-lg px-4 py-2 ${
             activeTab === 'menu'
-              ? 'bg-gray-900 text-white'
-              : 'bg-white text-gray-700'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-900/30'
+              : 'border border-slate-700 bg-[#151D33] text-slate-300 hover:bg-[#202B46]'
           }`}
         >
           Menu
@@ -809,8 +1082,8 @@ const handleDeleteCustomer = async (customer) => {
           className={`rounded-lg px-4 py-2 ${
             activeTab ===
             'delivery'
-              ? 'bg-gray-900 text-white'
-              : 'bg-white text-gray-700'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-900/30'
+              : 'border border-slate-700 bg-[#151D33] text-slate-300 hover:bg-[#202B46]'
           }`}
         >
           Delivery Staff
@@ -820,12 +1093,28 @@ const handleDeleteCustomer = async (customer) => {
           onClick={handleLoadCustomers}
           className={`rounded-lg px-4 py-2 ${
             activeTab === 'customers'
-              ? 'bg-gray-900 text-white'
-              : 'bg-white text-gray-700'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-900/30'
+              : 'border border-slate-700 bg-[#151D33] text-slate-300 hover:bg-[#202B46]'
           }`}
         >
           Customers
         </button>
+
+        {isOwner && (
+          <button
+            onClick={() => {
+              setActiveTab('admins');
+              handleLoadAdmins();
+            }}
+            className={`rounded-lg px-4 py-2 ${
+              activeTab === 'admins'
+                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-900/30'
+                : 'border border-slate-700 bg-[#151D33] text-slate-300 hover:bg-[#202B46]'
+            }`}
+          >
+            Admins
+          </button>
+        )}
 
       </div>
 
@@ -839,7 +1128,7 @@ const handleDeleteCustomer = async (customer) => {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
-            <div className="rounded-xl bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-blue-500/20 bg-gradient-to-br from-[#172B4D] to-[#111C33] p-5 text-white shadow-lg shadow-blue-950/20">
 
               <div className="mb-3 flex items-center justify-between">
 
@@ -849,7 +1138,7 @@ const handleDeleteCustomer = async (customer) => {
 
               </div>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-400">
                 Total Products
               </p>
 
@@ -860,7 +1149,7 @@ const handleDeleteCustomer = async (customer) => {
             </div>
 
 
-            <div className="rounded-xl bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-purple-500/20 bg-gradient-to-br from-[#30205A] to-[#17152F] p-5 text-white shadow-lg shadow-purple-950/20">
 
               <div className="mb-3 flex items-center justify-between">
 
@@ -870,7 +1159,7 @@ const handleDeleteCustomer = async (customer) => {
 
               </div>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-400">
                 Total Orders
               </p>
 
@@ -881,7 +1170,7 @@ const handleDeleteCustomer = async (customer) => {
             </div>
 
 
-            <div className="rounded-xl bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-emerald-500/20 bg-gradient-to-br from-[#123D3A] to-[#102A30] p-5 text-white shadow-lg shadow-emerald-950/20">
 
               <div className="mb-3 flex items-center justify-between">
 
@@ -891,7 +1180,7 @@ const handleDeleteCustomer = async (customer) => {
 
               </div>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-400">
                 Customers
               </p>
 
@@ -902,7 +1191,7 @@ const handleDeleteCustomer = async (customer) => {
             </div>
 
 
-            <div className="rounded-xl bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-orange-500/20 bg-gradient-to-br from-[#51301F] to-[#2B1C20] p-5 text-white shadow-lg shadow-orange-950/20">
 
               <div className="mb-3 flex items-center justify-between">
 
@@ -912,7 +1201,7 @@ const handleDeleteCustomer = async (customer) => {
 
               </div>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-400">
                 Delivery Staff
               </p>
 
@@ -925,7 +1214,74 @@ const handleDeleteCustomer = async (customer) => {
           </div>
 
 
-          <div className="rounded-xl bg-white p-5 shadow-sm">
+          {/* SALES OVERVIEW */}
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-xl font-bold text-white">{tx('Muhtasari wa Mauzo', 'Sales Overview')}</h2>
+              <p className="text-sm text-slate-400">{tx('Mapato kutoka oda zilizolipiwa', 'Revenue from paid orders')}</p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {[
+                { label: "Today's Sales", value: todaySales, color: 'border-orange-500/30', accent: 'text-orange-400' },
+                { label: "This Week", value: weeklySales, color: 'border-purple-500/30', accent: 'text-purple-400' },
+                { label: "This Month", value: monthlySales, color: 'border-emerald-500/30', accent: 'text-emerald-400' },
+              ].map((item) => (
+                <div key={item.label} className={`rounded-xl border ${item.color} bg-[#151D33] p-5 shadow-lg`}>
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-sm text-slate-400">{item.label}</p>
+                    <CircleDollarSign size={22} className={item.accent} />
+                  </div>
+                  <p className="text-2xl font-bold text-white">{formatSales(item.value)}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl border border-slate-700 bg-[#151D33] p-5">
+              <h3 className="mb-5 font-semibold text-white">{tx('Ulinganisho wa Mauzo', 'Sales Comparison')}</h3>
+              <div className="flex h-48 items-end justify-around gap-6 border-b border-slate-700 px-4">
+                {[
+                  { label: 'Today', value: todaySales },
+                  { label: 'This Week', value: weeklySales },
+                  { label: 'This Month', value: monthlySales },
+                ].map((item) => {
+                  const maximum = Math.max(todaySales, weeklySales, monthlySales, 1);
+                  const height = Math.max((item.value / maximum) * 100, 3);
+                  return (
+                    <div key={item.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                      <span className="text-xs text-slate-300">{formatSales(item.value)}</span>
+                      <div className="w-full max-w-20 rounded-t-lg bg-gradient-to-t from-orange-600 to-amber-400" style={{ height: `${height}%` }} />
+                      <span className="pb-2 text-xs text-slate-400">{item.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* ORDER STATUS CHART */}
+          <section className="rounded-xl border border-slate-700 bg-[#151D33] p-5">
+            <h2 className="mb-5 text-xl font-bold text-white">{tx('Muhtasari wa Hali za Oda', 'Order Status Overview')}</h2>
+            <div className="space-y-4">
+              {orderStatusCounts.map((item) => {
+                const maximum = Math.max(...orderStatusCounts.map(status => status.count), 1);
+                const percentage = (item.count / maximum) * 100;
+                return (
+                  <div key={item.label}>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <span className="text-sm text-slate-300">{item.label}</span>
+                      <span className="text-sm font-semibold text-white">{item.count}</span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
+                      <div className="h-full rounded-full bg-gradient-to-r from-purple-600 to-orange-400" style={{ width: `${percentage}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="rounded-xl border border-slate-700 bg-[#151D33] p-5 text-white shadow-lg shadow-black/20">
 
             <h2 className="mb-4 text-lg font-bold">
               Recent Orders
@@ -939,7 +1295,7 @@ const handleDeleteCustomer = async (customer) => {
 
                   <div
                     key={order.id}
-                    className="flex flex-col gap-2 rounded-lg border p-4 md:flex-row md:items-center md:justify-between"
+                    className="flex flex-col gap-2 rounded-lg border border-slate-700 bg-[#10182B] p-4 md:flex-row md:items-center md:justify-between"
                   >
 
                     <div>
@@ -948,7 +1304,7 @@ const handleDeleteCustomer = async (customer) => {
                         {order.id}
                       </p>
 
-                      <p className="text-sm text-gray-500">
+                      <p className="text-sm text-slate-400">
                         {order.customerName}
                       </p>
 
@@ -963,15 +1319,15 @@ const handleDeleteCustomer = async (customer) => {
                         ).toLocaleString()}
                       </span>
 
-                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
+                      <span className="rounded-full bg-slate-700 px-3 py-1 text-xs text-slate-200">
                         {order.status}
                       </span>
                       <span className={`rounded-full px-3 py-1 text-xs ${
                         order.paymentStatus === 'Paid'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-emerald-500/20 text-emerald-300'
                           : order.paymentStatus === 'Rejected'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-900'
+                            ? 'bg-red-500/20 text-red-300'
+                            : 'bg-amber-500/20 text-amber-300'
                       }`}>
                         {order.paymentStatus}
                       </span>
@@ -1028,7 +1384,7 @@ const handleDeleteCustomer = async (customer) => {
                         {order.customerName}
                       </p>
 
-                      <p className="text-sm text-gray-500">
+                      <p className="text-sm text-slate-400">
                         {order.customerPhone}
                       </p>
 
@@ -1159,7 +1515,7 @@ const handleDeleteCustomer = async (customer) => {
                     </div>
 
 
-                    <p className="mb-2 text-sm text-gray-500">
+                    <p className="mb-2 text-sm text-slate-400">
                       {item.description}
                     </p>
 
@@ -1246,7 +1602,7 @@ const handleDeleteCustomer = async (customer) => {
                 Delivery Staff
               </h2>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-400">
                 Manage Delivery accounts
               </p>
 
@@ -1282,7 +1638,7 @@ const handleDeleteCustomer = async (customer) => {
                 No Delivery Staff
               </p>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-400">
                 Add a Delivery Staff account
                 to get started.
               </p>
@@ -1309,7 +1665,7 @@ const handleDeleteCustomer = async (customer) => {
                           {staff.name}
                         </h3>
 
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-slate-400">
                           {staff.email}
                         </p>
 
@@ -1363,16 +1719,16 @@ const handleDeleteCustomer = async (customer) => {
       {activeTab === 'customers' && (
         <div className="rounded-xl bg-white p-5 shadow-sm">
           <div className="mb-5">
-            <h2 className="text-xl font-bold">Customers</h2>
-            <p className="text-sm text-gray-500">
+            <h2 className="text-xl font-bold">{tx('Wateja', 'Customers')}</h2>
+            <p className="text-sm text-slate-400">
               Mteja anaweza kuondolewa baada ya kupokea oda na kumaliza oda zote zinazoendelea. Historia ya oda zilizokamilika itabaki.
             </p>
           </div>
 
           {isLoadingCustomers ? (
-            <p className="py-8 text-center text-sm text-gray-500">Inapakia wateja...</p>
+            <p className="py-8 text-center text-sm text-slate-400">{tx("Inapakia wateja...", "Loading customers...")}</p>
           ) : customers.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-500">Hakuna akaunti za wateja.</p>
+            <p className="py-8 text-center text-sm text-slate-400">{tx("Hakuna akaunti za wateja.", "No customer accounts found.")}</p>
           ) : (
             <div className="space-y-3">
               {customers.map((customer) => {
@@ -1385,7 +1741,7 @@ const handleDeleteCustomer = async (customer) => {
                     <div>
                       <h3 className="font-bold">{customer.full_name}</h3>
                       <p className="text-sm text-gray-600">{customer.email}</p>
-                      <p className="text-sm text-gray-500">{customer.phone || 'Hakuna namba ya simu'}</p>
+                      <p className="text-sm text-slate-400">{customer.phone || 'Hakuna namba ya simu'}</p>
                       <p className="mt-1 text-xs text-gray-500">
                         {customer.has_active_orders
                           ? 'Ana oda ambayo bado inaendelea.'
@@ -1412,13 +1768,188 @@ const handleDeleteCustomer = async (customer) => {
       )}
 
 
+
+      {/* OWNER ADMIN MANAGEMENT */}
+
+      {activeTab === 'admins' && isOwner && (
+        <div className="space-y-6 rounded-xl bg-white p-5 shadow-sm">
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold">{tx('Usimamizi wa Wasimamizi', 'Admin Management')}</h2>
+              <p className="text-sm text-slate-400">
+                Simamia akaunti za wasimamizi wa restaurant.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsAdminModalOpen(true)}
+              className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-white hover:bg-gray-700"
+            >
+              <Plus size={18} />
+              Add Admin
+            </button>
+          </div>
+
+          {isLoadingAdmins ? (
+            <p className="py-8 text-center text-gray-500">{tx("Inapakia akaunti za wasimamizi...", "Loading admin accounts...")}</p>
+          ) : admins.length === 0 ? (
+            <p className="py-8 text-center text-gray-500">{tx("Hakuna akaunti nyingine za wasimamizi.", "No other admin accounts found.")}</p>
+          ) : (
+            <div className="space-y-3">
+              {admins.map((admin) => (
+                <div
+                  key={admin.id}
+                  className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <h3 className="font-bold">{admin.full_name}</h3>
+                    <p className="text-sm text-gray-600">{admin.email}</p>
+                    <p className="text-sm text-slate-400">{admin.phone || 'Hakuna namba ya simu'}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                      Number(admin.is_owner) === 1
+                        ? 'bg-purple-100 text-purple-700'
+                        : 'bg-blue-100 text-blue-700'
+                    }`}>
+                      {Number(admin.is_owner) === 1 ? 'OWNER ADMIN' : 'REGULAR ADMIN'}
+                    </span>
+
+                    <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                      Number(admin.is_deleted) === 1
+                        ? 'bg-gray-200 text-gray-700'
+                        : Number(admin.is_active) === 1
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-red-100 text-red-700'
+                    }`}>
+                      {Number(admin.is_deleted) === 1
+                        ? 'DELETED'
+                        : Number(admin.is_active) === 1
+                          ? 'ACTIVE'
+                          : 'SUSPENDED'}
+                    </span>
+
+                    {Number(admin.is_owner) !== 1 && Number(admin.is_deleted) !== 1 && (
+                      <div className="flex flex-wrap gap-2">
+                        {Number(admin.is_active) === 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleSuspendAdmin(admin.id)}
+                            className="rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-200"
+                          >
+                            Suspend
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleActivateAdmin(admin.id)}
+                            className="rounded-lg bg-green-100 px-3 py-2 text-sm font-semibold text-green-800 hover:bg-green-200"
+                          >
+                            Activate
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAdmin(admin.id)}
+                          className="rounded-lg bg-red-100 px-3 py-2 text-sm font-semibold text-red-800 hover:bg-red-200"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {isOwner && isAdminModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-xl border border-blue-500/30 bg-[#172554] p-6 text-white shadow-2xl">
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-xl font-bold">{tx("Tengeneza Akaunti ya Msimamizi", "Create Admin Account")}</h2>
+              <button
+                type="button"
+                onClick={() => setIsAdminModalOpen(false)}
+                className="rounded-lg p-2 text-slate-200 hover:bg-blue-900"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddAdmin} className="space-y-4">
+              <input
+                type="text"
+                placeholder="Full name"
+                value={adminForm.full_name}
+                onChange={(e) => setAdminForm({ ...adminForm, full_name: e.target.value })}
+                required
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] p-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
+              />
+
+              <input
+                type="email"
+                placeholder="Email address"
+                value={adminForm.email}
+                onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
+                required
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] p-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
+              />
+
+              <input
+                type="tel"
+                placeholder="Phone (optional)"
+                value={adminForm.phone}
+                onChange={(e) => setAdminForm({ ...adminForm, phone: e.target.value })}
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] p-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
+              />
+
+              <input
+                type="text"
+                placeholder="Address (optional)"
+                value={adminForm.address}
+                onChange={(e) => setAdminForm({ ...adminForm, address: e.target.value })}
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] p-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
+              />
+
+              <input
+                type="password"
+                placeholder="Temporary password"
+                value={adminForm.password}
+                onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                required
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] p-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
+              />
+
+              <p className="text-xs text-slate-300">
+                Password lazima iwe na herufi kubwa na ndogo, namba, alama maalum na angalau herufi 8.
+              </p>
+
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-blue-600 py-3 font-semibold text-white transition-colors hover:bg-blue-700"
+              >
+                Create Admin
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ADD DELIVERY MODAL */}
 
       {isDeliveryModalOpen && (
 
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
 
-          <div className="w-full max-w-lg rounded-xl bg-white p-6">
+          <div className="w-full max-w-lg rounded-xl border border-blue-500/30 bg-[#172554] p-6 text-white shadow-2xl">
 
             <div className="mb-5 flex items-center justify-between">
 
@@ -1432,7 +1963,7 @@ const handleDeleteCustomer = async (customer) => {
                     false
                   )
                 }
-                className="rounded-lg p-2 hover:bg-gray-100"
+                className="rounded-lg p-2 text-slate-200 hover:bg-blue-900"
               >
                 <X size={20} />
               </button>
@@ -1462,7 +1993,7 @@ const handleDeleteCustomer = async (customer) => {
                     })
                   )
                 }
-                className="w-full rounded-lg border px-4 py-3 outline-none focus:border-gray-900"
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] px-4 py-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
               />
 
 
@@ -1481,7 +2012,7 @@ const handleDeleteCustomer = async (customer) => {
                     })
                   )
                 }
-                className="w-full rounded-lg border px-4 py-3 outline-none focus:border-gray-900"
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] px-4 py-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
               />
 
 
@@ -1500,7 +2031,7 @@ const handleDeleteCustomer = async (customer) => {
                     })
                   )
                 }
-                className="w-full rounded-lg border px-4 py-3 outline-none focus:border-gray-900"
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] px-4 py-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
               />
 
 
@@ -1519,7 +2050,7 @@ const handleDeleteCustomer = async (customer) => {
                     })
                   )
                 }
-                className="w-full rounded-lg border px-4 py-3 outline-none focus:border-gray-900"
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] px-4 py-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
               />
 
 
@@ -1539,16 +2070,16 @@ const handleDeleteCustomer = async (customer) => {
                     })
                   )
                 }
-                className="w-full rounded-lg border px-4 py-3 outline-none focus:border-gray-900"
+                className="w-full rounded-lg border border-slate-600 bg-[#1e293b] px-4 py-3 text-white placeholder-slate-400 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20"
               />
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-slate-300">
                 Angalau herufi 8, herufi kubwa na ndogo, namba na alama maalum.
               </p>
 
 
               <button
                 type="submit"
-                className="w-full rounded-lg bg-gray-900 px-4 py-3 font-semibold text-white"
+                className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition-colors hover:bg-blue-700"
               >
                 Create Delivery Account
               </button>
@@ -1755,7 +2286,7 @@ const handleDeleteCustomer = async (customer) => {
               </label>
 
               <div className="space-y-2">
-                <label className="block text-sm font-medium text-slate-700">Availability date/time</label>
+                <label className="block text-sm font-medium text-slate-700">{tx('Tarehe na muda wa upatikanaji', 'Availability date/time')}</label>
                 <input
                   type="datetime-local"
                   value={menuForm.availableUntil}
@@ -1770,7 +2301,7 @@ const handleDeleteCustomer = async (customer) => {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-sm font-medium text-slate-700">Availability note</label>
+                <label className="block text-sm font-medium text-slate-700">{tx('Taarifa ya upatikanaji', 'Availability note')}</label>
                 <select
                   value={menuForm.availabilityNoteOption}
                   onChange={(e) => {
@@ -1795,9 +2326,9 @@ const handleDeleteCustomer = async (customer) => {
                   }}
                   className="w-full rounded-lg border px-4 py-3 outline-none"
                 >
-                  <option value="available">Inapatikana sasa</option>
-                  <option value="unavailable">Haipatikani sasa</option>
-                  <option value="custom">Andika taarifa mwenyewe</option>
+                  <option value="available">{tx("Inapatikana sasa", "Available now")}</option>
+                  <option value="unavailable">{tx("Haipatikani sasa", "Unavailable now")}</option>
+                  <option value="custom">{tx("Andika taarifa mwenyewe", "Write a custom note")}</option>
                 </select>
                 {menuForm.availabilityNoteOption === 'custom' && (
                   <input
@@ -1919,13 +2450,13 @@ const handleDeleteCustomer = async (customer) => {
               </p>
 
               <p>
-                <strong>Payment:</strong>{' '}
+                <strong>{tx('Malipo:', 'Payment:')}</strong>{' '}
                 {selectedOrder.paymentMethod} — {selectedOrder.paymentStatus}
               </p>
 
               {selectedOrder.paymentReference && (
                 <p>
-                  <strong>Mobile money Transaction ID:</strong>{' '}
+                  <strong>{tx('Namba ya muamala wa fedha ya simu:', 'Mobile money Transaction ID:')}</strong>{' '}
                   {selectedOrder.paymentReference}
                 </p>
               )}
@@ -2015,6 +2546,7 @@ const handleDeleteCustomer = async (customer) => {
 
       )}
 
+      </main>
     </div>
   );
 };

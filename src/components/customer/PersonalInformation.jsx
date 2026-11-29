@@ -1,12 +1,69 @@
 import React, { useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { Camera, Lock, Save } from 'lucide-react';
 
 export const PersonalInformation = () => {
   const { currentUser, updateProfile } = useAuth();
   const { showToast } = useToast();
+  const { language } = useLanguage();
+  const isEnglish = language === 'en';
   const avatarInputRef = useRef(null);
+
+  const text = {
+    title: isEnglish ? 'Personal Information' : 'Taarifa Binafsi',
+    description: isEnglish
+      ? 'Update your personal details, delivery address and password.'
+      : 'Badilisha taarifa zako binafsi, anwani ya kufikishiwa chakula, na nenosiri lako.',
+    profile: isEnglish ? 'Profile' : 'Wasifu',
+    changeProfile: isEnglish
+      ? 'Change profile (Choose an image from your device)'
+      : 'Badilisha wasifu (Chagua picha kutoka kwenye kifaa)',
+    chooseImage: isEnglish ? 'Choose profile picture' : 'Chagua picha ya wasifu',
+    username: isEnglish ? 'Username:' : 'Jina la mtumiaji:',
+    fullName: isEnglish ? 'Full name:' : 'Jina kamili:',
+    email: isEnglish ? 'Email:' : 'Barua pepe:',
+    phone: isEnglish ? 'Phone:' : 'Namba ya simu:',
+    address: isEnglish ? 'Address (Delivery location):' : 'Anwani (Mahali pa kufikishiwa):',
+    password: isEnglish ? 'Password' : 'Nenosiri',
+    oldPassword: isEnglish ? 'Old Password:' : 'Nenosiri la zamani:',
+    newPassword: isEnglish ? 'New password:' : 'Nenosiri jipya:',
+    confirmPassword: isEnglish ? 'Confirm password:' : 'Thibitisha nenosiri:',
+    save: isEnglish ? 'SAVE' : 'HIFADHI',
+    saving: isEnglish ? 'Saving...' : 'Inahifadhi...',
+    imageOnly: isEnglish ? 'Please choose an image file.' : 'Chagua faili la picha.',
+    imageTooLarge: isEnglish
+      ? 'Image is too large. Choose an image no larger than 8 MB.'
+      : 'Picha ni kubwa sana. Chagua picha isiyozidi 8 MB.',
+    imageToolUnavailable: isEnglish
+      ? 'Image processing is unavailable.'
+      : 'Kifaa cha picha hakipatikani',
+    imageProcessingFailed: isEnglish
+      ? 'The image could not be processed.'
+      : 'Picha haikuweza kuchakatwa',
+    imageReadFailed: isEnglish
+      ? 'The image could not be read.'
+      : 'Picha haikuweza kusomwa',
+    imageChanged: isEnglish
+      ? 'Image changed. Click SAVE to store it.'
+      : 'Picha imebadilishwa. Bonyeza HIFADHI ili kuihifadhi.',
+    imageError: isEnglish
+      ? 'Unable to read the image.'
+      : 'Imeshindikana kusoma picha.',
+    passwordMismatch: isEnglish
+      ? 'New password and confirmation do not match!'
+      : 'Nenosiri jipya na uthibitisho haviendani!',
+    oldPasswordRequired: isEnglish
+      ? 'Please enter your old password to change your password.'
+      : 'Tafadhali weka nenosiri la zamani ili kubadilisha nenosiri.',
+    saveFailed: isEnglish
+      ? 'Failed to save information.'
+      : 'Imeshindikana kuhifadhi taarifa.',
+    profileSaved: isEnglish
+      ? 'Profile information has been saved to your account.'
+      : 'Taarifa za wasifu zimehifadhiwa kwenye akaunti yako.',
+  };
 
   const [formData, setFormData] = useState({
     username: currentUser?.username || '@customer',
@@ -31,12 +88,12 @@ export const PersonalInformation = () => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      showToast('Chagua faili la picha.', 'error');
+      showToast(text.imageOnly, 'error');
       return;
     }
 
     if (file.size > 8 * 1024 * 1024) {
-      showToast('Picha ni kubwa sana. Chagua picha isiyozidi 8 MB.', 'error');
+      showToast(text.imageTooLarge, 'error');
       return;
     }
 
@@ -49,7 +106,7 @@ export const PersonalInformation = () => {
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const context = canvas.getContext('2d');
-      if (!context) throw new Error('Kifaa cha picha hakipatikani');
+      if (!context) throw new Error(text.imageToolUnavailable);
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
       bitmap = null;
@@ -57,22 +114,22 @@ export const PersonalInformation = () => {
       const compressedImage = await new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
           if (blob) resolve(blob);
-          else reject(new Error('Picha haikuweza kuchakatwa'));
+          else reject(new Error(text.imageProcessingFailed));
         }, 'image/jpeg', 0.8);
       });
 
       const avatar = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Picha haikuweza kusomwa'));
+        reader.onerror = () => reject(new Error(text.imageReadFailed));
         reader.readAsDataURL(compressedImage);
       });
 
       setFormData((previous) => ({ ...previous, avatar }));
-      showToast('Picha imebadilishwa. Bonyeza SAVE ili kuihifadhi.', 'success');
+      showToast(text.imageChanged, 'success');
     } catch (error) {
       console.error('Unable to process profile image:', error);
-      showToast(error.message || 'Imeshindikana kusoma picha.', 'error');
+      showToast(error.message || text.imageError, 'error');
     } finally {
       bitmap?.close();
     }
@@ -83,11 +140,11 @@ export const PersonalInformation = () => {
 
     if (passwordData.newPassword) {
       if (passwordData.newPassword !== passwordData.confirmPassword) {
-        showToast('Nenosiri jipya na uthibitisho haviendani!', 'error');
+        showToast(text.passwordMismatch, 'error');
         return;
       }
       if (!passwordData.oldPassword) {
-        showToast('Tafadhali weka Old Password ili kubadilisha nenosiri', 'error');
+        showToast(text.oldPasswordRequired, 'error');
         return;
       }
     }
@@ -96,11 +153,11 @@ export const PersonalInformation = () => {
     try {
       const result = await updateProfile(formData);
       if (!result.success) {
-        showToast(result.message || 'Imeshindikana kuhifadhi taarifa.', 'error');
+        showToast(result.message || text.saveFailed, 'error');
         return;
       }
       setPasswordData({ oldPassword: '', newPassword: '', confirmPassword: '' });
-      showToast('Picha ya wasifu imehifadhiwa kwenye akaunti yako.', 'success');
+      showToast(text.profileSaved, 'success');
     } finally {
       setIsSaving(false);
     }
@@ -108,25 +165,22 @@ export const PersonalInformation = () => {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-fade-in pb-12">
-      {/* Header matching Sketch Page 7: Personal Information */}
       <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/80 shadow-xs">
         <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">
           Holland Restaurant
         </span>
         <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-          Personal Information.
+          {text.title}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Badilisha taarifa zako binafsi, anwani ya kufikishiwa chakula, na nenosiri lako.
+          {text.description}
         </p>
       </div>
 
-      {/* Main Profile Form Card matching Sketch Page 7 */}
       <form
         onSubmit={handleSubmit}
         className="bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-200/90 shadow-sm space-y-6"
       >
-        {/* Profile Circle & Change Profile link (Sketch Page 7) */}
         <div className="flex flex-col items-center justify-center space-y-2 border-b border-slate-100 pb-5">
           <div className="relative group">
             <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-amber-400 shadow-md bg-slate-100">
@@ -140,21 +194,21 @@ export const PersonalInformation = () => {
               type="button"
               onClick={() => avatarInputRef.current?.click()}
               className="absolute bottom-0 right-0 p-2 bg-amber-500 hover:bg-amber-600 text-white rounded-full shadow-md transition-all"
-              title="Change Profile"
+              title={isEnglish ? 'Change Profile' : 'Badilisha Wasifu'}
             >
               <Camera className="w-4 h-4" />
             </button>
           </div>
 
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Profile
+            {text.profile}
           </span>
           <button
             type="button"
             onClick={() => avatarInputRef.current?.click()}
             className="text-xs font-bold text-amber-600 hover:text-amber-700 hover:underline"
           >
-            Change profile (Chagua picha kutoka kwenye kifaa)
+            {text.changeProfile}
           </button>
           <input
             ref={avatarInputRef}
@@ -162,15 +216,14 @@ export const PersonalInformation = () => {
             accept="image/*"
             onChange={handleAvatarChange}
             className="hidden"
-            aria-label="Chagua picha ya wasifu"
+            aria-label={text.chooseImage}
           />
         </div>
 
-        {/* Inputs (Sketch Page 7: @Username, Full name, Email, Phone, Address) */}
         <div className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              @Username:
+              {text.username}
             </label>
             <input
               type="text"
@@ -183,7 +236,7 @@ export const PersonalInformation = () => {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Full name:
+              {text.fullName}
             </label>
             <input
               type="text"
@@ -197,7 +250,7 @@ export const PersonalInformation = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Email:
+                {text.email}
               </label>
               <input
                 type="email"
@@ -210,7 +263,7 @@ export const PersonalInformation = () => {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Phone:
+                {text.phone}
               </label>
               <input
                 type="tel"
@@ -224,7 +277,7 @@ export const PersonalInformation = () => {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Address (Mahali pa kufikishiwa):
+              {text.address}
             </label>
             <input
               type="text"
@@ -236,19 +289,18 @@ export const PersonalInformation = () => {
           </div>
         </div>
 
-        {/* Password Section (Sketch Page 7: Password: Old Password, New password, Confirm password) */}
         <div className="pt-4 border-t border-slate-100 space-y-3">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-amber-500" />
             <span className="text-xs font-black uppercase text-slate-700 tracking-wider">
-              Password:
+              {text.password}
             </span>
           </div>
 
           <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                Old Password:
+                {text.oldPassword}
               </label>
               <input
                 type="password"
@@ -264,7 +316,7 @@ export const PersonalInformation = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  New password:
+                  {text.newPassword}
                 </label>
                 <input
                   type="password"
@@ -279,7 +331,7 @@ export const PersonalInformation = () => {
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  Confirm password:
+                  {text.confirmPassword}
                 </label>
                 <input
                   type="password"
@@ -295,7 +347,6 @@ export const PersonalInformation = () => {
           </div>
         </div>
 
-        {/* Action Button matching Sketch Page 7: [SAVE] */}
         <div className="pt-2">
           <button
             type="submit"
@@ -303,7 +354,7 @@ export const PersonalInformation = () => {
             className="w-full py-3.5 px-6 rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-amber-500/25 transition-all flex items-center justify-center gap-2"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? 'Inahifadhi...' : 'SAVE'}</span>
+            <span>{isSaving ? text.saving : text.save}</span>
           </button>
         </div>
       </form>

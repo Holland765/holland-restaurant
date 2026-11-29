@@ -1,5 +1,6 @@
 import React from 'react';
 import { useRestaurant } from '../../context/RestaurantContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { FoodImage } from '../common/FoodImage';
 import { X, Plus, Minus, Trash2, ArrowRight, ShoppingCart } from 'lucide-react';
 
@@ -10,12 +11,27 @@ export const CartDrawer = () => {
     cart,
     updateCartQty,
     removeFromCart,
-    clearCart,
     cartSubtotal,
     cartFee,
     cartTotal,
     setActiveView,
   } = useRestaurant();
+
+  const { language } = useLanguage();
+  const isEnglish = language === 'en';
+
+  const text = {
+    cart: isEnglish ? 'Your Cart' : 'Kapu Lako',
+    empty: isEnglish ? 'Your cart is empty' : 'Kapu lako lipo tupu',
+    emptyMessage: isEnglish
+      ? 'Choose delicious foods from Holland Restaurant to start ordering.'
+      : 'Chagua vyakula vitamu vya Holland Restaurant ili kuanza kuagiza.',
+    foodCost: isEnglish ? 'Food Cost:' : 'Gharama ya Vyakula:',
+    delivery: isEnglish ? 'Delivery:' : 'Uwasilishaji:',
+    free: isEnglish ? 'FREE' : 'BURE',
+    total: isEnglish ? 'Grand Total:' : 'Jumla Yote:',
+    checkout: isEnglish ? 'Pay Now (My Bills)' : 'Lipa Sasa (Bili Zangu)',
+  };
 
   if (!isCartOpen) return null;
 
@@ -28,38 +44,35 @@ export const CartDrawer = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
       <div
         onClick={() => setIsCartOpen(false)}
         className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
       />
 
-      {/* Drawer */}
       <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col z-10 animate-fade-in">
-        {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-amber-500/10">
           <div className="flex items-center gap-2">
             <ShoppingCart className="w-5 h-5 text-amber-600" />
             <h2 className="text-base font-black text-slate-900">
-              Kapu Lako (Cart)
+              {text.cart}
             </h2>
           </div>
           <button
             onClick={() => setIsCartOpen(false)}
             className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            title={isEnglish ? 'Close Cart' : 'Funga Kikapu'}
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {cart.length === 0 ? (
             <div className="py-16 text-center space-y-3">
               <ShoppingCart className="w-12 h-12 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-slate-700">Kapu lako lipo tupu</p>
+              <p className="text-sm font-bold text-slate-700">{text.empty}</p>
               <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                Chagua vyakula vitamu vya Holland Restaurant ili kuanza kuagiza.
+                {text.emptyMessage}
               </p>
             </div>
           ) : (
@@ -84,11 +97,11 @@ export const CartDrawer = () => {
                     </p>
                   </div>
 
-                  {/* Qty */}
                   <div className="flex items-center gap-1.5 border border-slate-200 rounded-lg bg-white px-1.5 py-0.5">
                     <button
                       onClick={() => updateCartQty(item.id, item.quantity - 1)}
                       className="p-1 text-slate-600 hover:text-slate-900"
+                      title={isEnglish ? 'Decrease quantity' : 'Punguza idadi'}
                     >
                       <Minus className="w-3 h-3" />
                     </button>
@@ -98,6 +111,7 @@ export const CartDrawer = () => {
                     <button
                       onClick={() => updateCartQty(item.id, item.quantity + 1)}
                       className="p-1 text-slate-600 hover:text-slate-900"
+                      title={isEnglish ? 'Increase quantity' : 'Ongeza idadi'}
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -106,6 +120,7 @@ export const CartDrawer = () => {
                   <button
                     onClick={() => removeFromCart(item.id)}
                     className="p-1 text-slate-400 hover:text-red-500 transition-colors"
+                    title={isEnglish ? 'Remove item' : 'Ondoa bidhaa'}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -115,29 +130,30 @@ export const CartDrawer = () => {
           )}
         </div>
 
-        {/* Footer */}
         {cart.length > 0 && (
           <div className="p-5 border-t border-slate-200/80 bg-slate-50 space-y-3">
             <div className="flex justify-between text-xs text-slate-600">
-              <span>Gharama ya Vyakula:</span>
+              <span>{text.foodCost}</span>
               <span className="font-bold">TSh {formatTsh(cartSubtotal)}</span>
             </div>
             <div className="flex justify-between text-xs text-slate-600">
-              <span>Uwasilishaji:</span>
+              <span>{text.delivery}</span>
               <span className="font-bold">
-                {cartFee === 0 ? 'BURE' : `TSh ${formatTsh(cartFee)}`}
+                {cartFee === 0 ? text.free : `TSh ${formatTsh(cartFee)}`}
               </span>
             </div>
             <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t border-slate-200">
-              <span>Jumla Yote:</span>
-              <span className="text-amber-600 text-base">TSh {formatTsh(cartTotal)}</span>
+              <span>{text.total}</span>
+              <span className="text-amber-600 text-base">
+                TSh {formatTsh(cartTotal)}
+              </span>
             </div>
 
             <button
               onClick={handleCheckout}
               className="w-full py-3.5 px-5 rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-amber-500/25 transition-all flex items-center justify-center gap-2"
             >
-              <span>Lipa Sasa (My Bills)</span>
+              <span>{text.checkout}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

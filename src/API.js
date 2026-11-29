@@ -85,6 +85,18 @@ export const loginUser = async (email, password) => {
   });
 };
 
+export const verifyAdminLoginOtp = (challengeId, otp) =>
+  request("/api/admin/verify-otp", {
+    method: "POST",
+    body: JSON.stringify({ challengeId, otp }),
+  });
+
+export const resendAdminLoginOtp = (challengeId) =>
+  request("/api/admin/resend-otp", {
+    method: "POST",
+    body: JSON.stringify({ challengeId }),
+  });
+
 export const requestPasswordReset = (email) =>
   request("/api/password/forgot", {
     method: "POST",
@@ -209,5 +221,29 @@ export const getCustomers = () => request("/api/customers");
 
 export const deleteCustomer = (id) =>
   request(`/api/customers/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+// OWNER ADMIN MANAGEMENT
+export const getAdmins = () => request("/api/admins");
+
+export const createAdmin = (adminData) =>
+  request("/api/admins", {
+    method: "POST",
+    body: JSON.stringify(adminData),
+  });
+
+// OWNER ADMIN STATUS MANAGEMENT
+export const suspendAdmin = (id) =>
+  request(`/api/admins/${encodeURIComponent(id)}/suspend`, {
+    method: "PUT",
+  });
+
+export const activateAdmin = (id) =>
+  request(`/api/admins/${encodeURIComponent(id)}/activate`, {
+    method: "PUT",
+  });
+
+export const deleteAdmin = (id) =>
+  request(`/api/admins/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
